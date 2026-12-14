@@ -60,4 +60,9 @@ class SecurityTest {
         mvc.perform(get("/api/risk/history").header("Authorization", basic("test-password")))
                 .andExpect(status().isOk());
     }
+
+    @Test
+    void statsWithoutPasswordIsRejected() throws Exception {
+        mvc.perform(get("/api/risk/stats")).andExpect(status().isUnauthorized());
+    }
 }

@@ -23,4 +23,9 @@ public class RiskController {
     public List<RiskService.HistoryItem> history(@RequestParam(defaultValue = "20") int limit) {
         return riskService.history(limit);
     }
+
+    @GetMapping("/api/risk/stats")
+    public RiskService.Stats stats() {
+        return riskService.stats();
+    }
 }

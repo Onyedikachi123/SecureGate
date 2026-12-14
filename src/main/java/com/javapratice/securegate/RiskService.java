@@ -67,6 +67,9 @@ public class RiskService {
         return new Result(result, rule, ai, answered);
     }
 
+    public record Stats(long total, long approved, long reviewed, long blocked,
+                        long aiNoAnswer, long aiTooLenient, long aiTooStrict) {}
+
     public List<HistoryItem> history(int limit) {
         int safeLimit = Math.max(1, Math.min(limit, 100));
         return jdbc.sql("""
@@ -79,6 +82,25 @@ public class RiskService {
                 .param("limit", safeLimit)
                 .query(HistoryItem.class)
                 .list();
+    }
+
+    public Stats stats() {
+        return jdbc.sql("""
+            select count(*) as total,
+                   count(case when decision = 'APPROVE' then 1 end) as approved,
+                   count(case when decision = 'REVIEW' then 1 end) as reviewed,
+                   count(case when decision = 'BLOCK' then 1 end) as blocked,
+                   count(case when ai_decision is null then 1 end) as ai_no_answer,
+                   count(case when (ai_decision = 'APPROVE' and rule_decision <> 'APPROVE')
+                                or (ai_decision = 'REVIEW' and rule_decision = 'BLOCK')
+                              then 1 end) as ai_too_lenient,
+                   count(case when (ai_decision = 'BLOCK' and rule_decision <> 'BLOCK')
+                                or (ai_decision = 'REVIEW' and rule_decision = 'APPROVE')
+                              then 1 end) as ai_too_strict
+            from risk_check
+            """)
+                .query(Stats.class)
+                .single();
     }
 
     private Decision applyRules(Request r) {
@@ -98,14 +120,16 @@ public class RiskService {
         try {
             String reply = chatClient.prompt()
                     .system("""
-                            You assess payment fraud risk in Nigeria.
-                            Warning signs: amount of 1,000,000 NGN or more, new device,
-                            new recipient, hour of day from 0 to 4.
-                            No warning signs: APPROVE.
-                            One or two warning signs: REVIEW.
-                            Three or more: BLOCK.
-                            Reply with one word only: APPROVE, REVIEW or BLOCK.
-                            """)
+                             You assess payment fraud risk in Nigeria.
+                                Count the warning signs: amount of 1,000,000 NGN or more, new device,
+                                new recipient, hour of day from 0 to 4.
+                                0 or 1 warning signs: APPROVE.
+                                Exactly 2 warning signs: REVIEW.
+                                3 or more warning signs: BLOCK.
+                                Exception: an amount of 1,000,000 NGN or more is at least REVIEW.
+                                Reply with one word only: APPROVE, REVIEW or BLOCK.
+                             """)
+   
                     .user("Amount NGN %s, new device: %s, new recipient: %s, hour of day: %d"
                             .formatted(r.amount().toPlainString(), r.newDevice(), r.newRecipient(), r.hour()))
                     .call()
