@@ -1,0 +1,98 @@
+package com.javapratice.securegate;
+
+import java.math.BigDecimal;
+import org.springframework.jdbc.core.simple.JdbcClient;
+
+import jakarta.validation.constraints.Max;
+import jakarta.validation.constraints.Min;
+import jakarta.validation.constraints.NotNull;
+import jakarta.validation.constraints.Positive;
+import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.stereotype.Service;
+
+@Service
+public class RiskService {
+
+    // Ordered from least to most strict
+    public enum Decision { APPROVE, REVIEW, BLOCK }
+
+    public record Request(@NotNull @Positive BigDecimal amount,
+                          boolean newDevice,
+                          boolean newRecipient,
+                          @Min(0) @Max(23) int hour) {}
+
+    public record Result(Decision decision, Decision ruleDecision,
+                         Decision aiDecision, boolean aiAnswered) {}
+
+    private static final BigDecimal LARGE = new BigDecimal("1000000");
+
+    private final ChatClient chatClient;
+    private final JdbcClient jdbc;
+
+    public RiskService(ChatClient.Builder builder, JdbcClient jdbc) {
+        this.chatClient = builder.build();
+        this.jdbc = jdbc;
+    }
+
+    public Result check(Request request) {
+        Decision rule = applyRules(request);
+        Decision ai = askAi(request);
+        boolean answered = ai != null;
+
+        // Only the rules can BLOCK. The AI can raise APPROVE to REVIEW.
+        Decision result = rule;
+        if (rule == Decision.APPROVE && ai != Decision.APPROVE) {
+            result = Decision.REVIEW;
+        }
+        jdbc.sql("""
+                insert into risk_check (amount, new_device, new_recipient, hour_of_day,
+                                        decision, rule_decision, ai_decision)
+                values (:amount, :newDevice, :newRecipient, :hour, :decision, :rule, :ai)
+                """)
+                .param("amount", request.amount())
+                .param("newDevice", request.newDevice())
+                .param("newRecipient", request.newRecipient())
+                .param("hour", request.hour())
+                .param("decision", result.name())
+                .param("rule", rule.name())
+                .param("ai", ai == null ? null : ai.name(), java.sql.Types.VARCHAR)
+                .update();
+        
+        return new Result(result, rule, ai, answered);
+    }
+
+    private Decision applyRules(Request r) {
+        boolean large = r.amount().compareTo(LARGE) >= 0;
+        int flags = 0;
+        if (large) flags++;
+        if (r.newDevice()) flags++;
+        if (r.newRecipient()) flags++;
+        if (r.hour() < 5) flags++;
+
+        if (flags >= 3) return Decision.BLOCK;
+        if (flags == 2 || large) return Decision.REVIEW;
+        return Decision.APPROVE;
+    }
+
+    private Decision askAi(Request r) {
+        try {
+            String reply = chatClient.prompt()
+                    .system("""
+                            You assess payment fraud risk in Nigeria.
+                            Warning signs: amount of 1,000,000 NGN or more, new device,
+                            new recipient, hour of day from 0 to 4.
+                            No warning signs: APPROVE.
+                            One or two warning signs: REVIEW.
+                            Three or more: BLOCK.
+                            Reply with one word only: APPROVE, REVIEW or BLOCK.
+                            """)
+                    .user("Amount NGN %s, new device: %s, new recipient: %s, hour of day: %d"
+                            .formatted(r.amount().toPlainString(), r.newDevice(), r.newRecipient(), r.hour()))
+                    .call()
+                    .content();
+            return Decision.valueOf(reply.replaceAll("[^A-Za-z]", "").toUpperCase(java.util.Locale.ROOT));
+        } catch (RuntimeException e) {
+            return null; // Ollama failed or gave an unusable answer
+        }
+    }
+}

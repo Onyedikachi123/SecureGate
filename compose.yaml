@@ -1,0 +1,24 @@
+services:
+  postgres:
+    image: postgres:18
+    environment:
+      POSTGRES_DB: securegate
+      POSTGRES_USER: securegate
+      POSTGRES_PASSWORD: securegate   # local development only
+    ports:
+      - "5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql
+
+  redis:
+    image: redis:8
+    ports:
+      - "6379:6379"
+
+  kafka:
+    image: apache/kafka:4.1.0
+    ports:
+      - "9092:9092"
+
+volumes:
+  postgres_data:
