@@ -1,9 +1,9 @@
 package com.javapratice.securegate;
 
 import jakarta.validation.Valid;
-import org.springframework.web.bind.annotation.PostMapping;
-import org.springframework.web.bind.annotation.RequestBody;
-import org.springframework.web.bind.annotation.RestController;
+import org.springframework.web.bind.annotation.*;
+
+import java.util.List;
 
 @RestController
 public class RiskController {
@@ -17,5 +17,10 @@ public class RiskController {
     @PostMapping("/api/risk/check")
     public RiskService.Result check(@Valid @RequestBody RiskService.Request request) {
         return riskService.check(request);
+    }
+
+    @GetMapping("/api/risk/history")
+    public List<RiskService.HistoryItem> history(@RequestParam(defaultValue = "20") int limit) {
+        return riskService.history(limit);
     }
 }

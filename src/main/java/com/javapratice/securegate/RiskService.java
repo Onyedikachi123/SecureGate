@@ -9,6 +9,8 @@ import jakarta.validation.constraints.NotNull;
 import jakarta.validation.constraints.Positive;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.stereotype.Service;
+import java.util.List;
+
 
 @Service
 public class RiskService {
@@ -23,6 +25,10 @@ public class RiskService {
 
     public record Result(Decision decision, Decision ruleDecision,
                          Decision aiDecision, boolean aiAnswered) {}
+
+    public record HistoryItem(long id, BigDecimal amount, boolean newDevice,
+                              boolean newRecipient, int hourOfDay,
+                              String decision, String ruleDecision, String aiDecision) {}
 
     private static final BigDecimal LARGE = new BigDecimal("1000000");
 
@@ -59,6 +65,20 @@ public class RiskService {
                 .update();
         
         return new Result(result, rule, ai, answered);
+    }
+
+    public List<HistoryItem> history(int limit) {
+        int safeLimit = Math.max(1, Math.min(limit, 100));
+        return jdbc.sql("""
+            select id, amount, new_device, new_recipient, hour_of_day,
+                   decision, rule_decision, ai_decision
+            from risk_check
+            order by id desc
+            limit :limit
+            """)
+                .param("limit", safeLimit)
+                .query(HistoryItem.class)
+                .list();
     }
 
     private Decision applyRules(Request r) {

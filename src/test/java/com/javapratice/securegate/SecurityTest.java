@@ -1,5 +1,6 @@
 package com.javapratice.securegate;
 
+import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
@@ -46,6 +47,17 @@ class SecurityTest {
     void rightPasswordIsAccepted() throws Exception {
         mvc.perform(post("/api/risk/check").header("Authorization", basic("test-password"))
                         .contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void historyWithoutPasswordIsRejected() throws Exception {
+        mvc.perform(get("/api/risk/history")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void historyWithPasswordIsAccepted() throws Exception {
+        mvc.perform(get("/api/risk/history").header("Authorization", basic("test-password")))
                 .andExpect(status().isOk());
     }
 }
