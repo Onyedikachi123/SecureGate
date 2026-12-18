@@ -30,6 +30,10 @@ public class SecurityConfig {
                         .hasAnyRole("SERVICE", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/risk/history", "/api/risk/stats")
                         .hasAnyRole("ANALYST", "ADMIN")
+                        .requestMatchers(HttpMethod.GET, "/api/alerts")
+                        .hasAnyRole("ANALYST", "ADMIN")
+                        .requestMatchers(HttpMethod.POST, "/api/alerts/*/close")
+                        .hasAnyRole("ANALYST", "ADMIN")
                         .requestMatchers("/actuator/**", "/v3/api-docs/**",
                                 "/swagger-ui/**", "/swagger-ui.html")
                         .hasRole("ADMIN")
