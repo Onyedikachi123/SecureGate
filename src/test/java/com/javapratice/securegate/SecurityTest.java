@@ -4,6 +4,7 @@ import static org.springframework.test.web.servlet.request.MockMvcRequestBuilder
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
+
 import java.util.Base64;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -12,13 +13,21 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 
-@WebMvcTest(value = RiskController.class, properties = "securegate.api.password=test-password")
+@WebMvcTest(value = RiskController.class, properties = {
+        "securegate.users.service-password=service-pw",
+        "securegate.users.analyst-password=analyst-pw",
+        "securegate.users.admin-password=admin-pw"
+})
 @Import(SecurityConfig.class)
 class SecurityTest {
 
     private static final String BODY =
-            "{\"amount\":5000,\"newDevice\":false,\"newRecipient\":false,\"hour\":14}";
+            "{\"accountId\":\"acc-1\",\"amount\":5000,\"newDevice\":false,"
+                    + "\"newRecipient\":false,\"hour\":14}";
 
     @Autowired
     private MockMvc mvc;
@@ -26,43 +35,133 @@ class SecurityTest {
     @MockitoBean
     private RiskService riskService;
 
-    private String basic(String password) {
-        return "Basic " + Base64.getEncoder().encodeToString(("kachi:" + password).getBytes());
+    @MockitoBean
+    private RateLimiter rateLimiter;   // fake: says "not limited" unless a test says otherwise
+
+    private String basic(String user, String password) {
+        return "Basic " + Base64.getEncoder().encodeToString((user + ":" + password).getBytes());
     }
 
+    private String service()  { return basic("service", "service-pw"); }
+    private String analyst()  { return basic("analyst", "analyst-pw"); }
+    private String admin()    { return basic("admin", "admin-pw"); }
+
+    // ---------- POST /api/risk/check: SERVICE and ADMIN only ----------
+
     @Test
-    void noPasswordIsRejected() throws Exception {
+    void checkWithoutLoginIsRejected() throws Exception {
         mvc.perform(post("/api/risk/check").contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
-    void wrongPasswordIsRejected() throws Exception {
-        mvc.perform(post("/api/risk/check").header("Authorization", basic("wrong"))
+    void checkWithWrongPasswordIsRejected() throws Exception {
+        mvc.perform(post("/api/risk/check").header("Authorization", basic("service", "wrong"))
                         .contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isUnauthorized());
     }
 
     @Test
-    void rightPasswordIsAccepted() throws Exception {
-        mvc.perform(post("/api/risk/check").header("Authorization", basic("test-password"))
+    void serviceCanSubmitChecks() throws Exception {
+        mvc.perform(post("/api/risk/check").header("Authorization", service())
                         .contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isOk());
     }
 
     @Test
-    void historyWithoutPasswordIsRejected() throws Exception {
-        mvc.perform(get("/api/risk/history")).andExpect(status().isUnauthorized());
-    }
-
-    @Test
-    void historyWithPasswordIsAccepted() throws Exception {
-        mvc.perform(get("/api/risk/history").header("Authorization", basic("test-password")))
+    void adminCanSubmitChecks() throws Exception {
+        mvc.perform(post("/api/risk/check").header("Authorization", admin())
+                        .contentType(MediaType.APPLICATION_JSON).content(BODY))
                 .andExpect(status().isOk());
     }
 
     @Test
-    void statsWithoutPasswordIsRejected() throws Exception {
+    void analystCannotSubmitChecks() throws Exception {
+        mvc.perform(post("/api/risk/check").header("Authorization", analyst())
+                        .contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isForbidden());
+    }
+
+    // ---------- GET /api/risk/history: ANALYST and ADMIN only ----------
+
+    @Test
+    void historyWithoutLoginIsRejected() throws Exception {
+        mvc.perform(get("/api/risk/history")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void analystCanReadHistory() throws Exception {
+        mvc.perform(get("/api/risk/history").header("Authorization", analyst()))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void adminCanReadHistory() throws Exception {
+        mvc.perform(get("/api/risk/history").header("Authorization", admin()))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void serviceCannotReadHistory() throws Exception {
+        mvc.perform(get("/api/risk/history").header("Authorization", service()))
+                .andExpect(status().isForbidden());
+    }
+
+    // ---------- GET /api/risk/stats: ANALYST and ADMIN only ----------
+
+    @Test
+    void statsWithoutLoginIsRejected() throws Exception {
         mvc.perform(get("/api/risk/stats")).andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void analystCanReadStats() throws Exception {
+        mvc.perform(get("/api/risk/stats").header("Authorization", analyst()))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void serviceCannotReadStats() throws Exception {
+        mvc.perform(get("/api/risk/stats").header("Authorization", service()))
+                .andExpect(status().isForbidden());
+    }
+
+    // ---------- Everything else is closed ----------
+
+    @Test
+    void metricsNeedLoginAndAdminRole() throws Exception {
+        mvc.perform(get("/actuator/metrics")).andExpect(status().isUnauthorized());
+        mvc.perform(get("/actuator/metrics").header("Authorization", analyst()))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void pathsNobodyListedAreClosedEvenForAdmin() throws Exception {
+        mvc.perform(get("/api/not-a-real-endpoint").header("Authorization", admin()))
+                .andExpect(status().isForbidden());
+    }
+
+    // ---------- Rate limiting ----------
+
+    @Test
+    void callsOverTheLimitGet429WithRetryAfter() throws Exception {
+        when(rateLimiter.tooManyRequests("service")).thenReturn(true);
+        mvc.perform(post("/api/risk/check").header("Authorization", service())
+                        .contentType(MediaType.APPLICATION_JSON).content(BODY))
+                .andExpect(status().isTooManyRequests())
+                .andExpect(header().string("Retry-After", "60"));
+    }
+
+    @Test
+    void theLimitIsPerUser() throws Exception {
+        when(rateLimiter.tooManyRequests("service")).thenReturn(true);
+        mvc.perform(get("/api/risk/history").header("Authorization", analyst()))
+                .andExpect(status().isOk());   // the analyst has their own count
+    }
+
+    @Test
+    void notLoggedInIsStill401EvenIfTheLimiterWouldRefuse() throws Exception {
+        when(rateLimiter.tooManyRequests(anyString())).thenReturn(true);
+        mvc.perform(get("/api/risk/history")).andExpect(status().isUnauthorized());
     }
 }

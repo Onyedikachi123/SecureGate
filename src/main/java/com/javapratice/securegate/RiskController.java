@@ -1,6 +1,7 @@
 package com.javapratice.securegate;
 
 import jakarta.validation.Valid;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
@@ -15,8 +16,9 @@ public class RiskController {
     }
 
     @PostMapping("/api/risk/check")
-    public RiskService.Result check(@Valid @RequestBody RiskService.Request request) {
-        return riskService.check(request);
+    public RiskService.Result check(@Valid @RequestBody RiskService.Request request,
+                                    Authentication authentication) {
+        return riskService.check(request, authentication.getName());
     }
 
     @GetMapping("/api/risk/history")
