@@ -5,6 +5,7 @@ import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
+import com.javapratice.securegate.security.TestUsers;
 
 import java.util.Base64;
 
@@ -19,12 +20,8 @@ import com.javapratice.securegate.alerts.AlertService.CloseResult;
 import com.javapratice.securegate.security.RateLimiter;
 import com.javapratice.securegate.security.SecurityConfig;
 
-@WebMvcTest(value = AlertController.class, properties = {
-        "securegate.users.service-password=service-pw",
-        "securegate.users.analyst-password=analyst-pw",
-        "securegate.users.admin-password=admin-pw"
-})
-@Import(SecurityConfig.class)
+@WebMvcTest(AlertController.class)
+@Import({SecurityConfig.class, TestUsers.class})
 class AlertControllerTest {
 
     @Autowired

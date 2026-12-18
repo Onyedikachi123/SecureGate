@@ -19,13 +19,13 @@ import org.springframework.test.web.servlet.MockMvc;
 
 import com.javapratice.securegate.risk.RiskController;
 import com.javapratice.securegate.risk.RiskService;
+import java.time.Duration;
 
-@WebMvcTest(value = RiskController.class, properties = {
-        "securegate.users.service-password=service-pw",
-        "securegate.users.analyst-password=analyst-pw",
-        "securegate.users.admin-password=admin-pw"
-})
-@Import(SecurityConfig.class)
+import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.security.oauth2.jwt.JwtEncoder;
+
+@WebMvcTest(RiskController.class)
+@Import({SecurityConfig.class, TestUsers.class})
 class SecurityTest {
 
     private static final String BODY =
@@ -39,7 +39,10 @@ class SecurityTest {
     private RiskService riskService;
 
     @MockitoBean
-    private RateLimiter rateLimiter;   // fake: says "not limited" unless a test says otherwise unless a test says otherwise
+    private RateLimiter rateLimiter;   // fake: says "not limited" unless a test says otherwise
+
+    @Autowired
+    private JwtEncoder jwtEncoder;
 
     private String basic(String user, String password) {
         return "Basic " + Base64.getEncoder().encodeToString((user + ":" + password).getBytes());
@@ -166,5 +169,45 @@ class SecurityTest {
     void notLoggedInIsStill401EvenIfTheLimiterWouldRefuse() throws Exception {
         when(rateLimiter.tooManyRequests(anyString())).thenReturn(true);
         mvc.perform(get("/api/risk/history")).andExpect(status().isUnauthorized());
+    }
+
+    // ---- Bearer tokens ----
+
+    @Test
+    void validAnalystTokenCanReadHistory() throws Exception {
+        String token = TestTokens.token(jwtEncoder, "analyst", "ANALYST", Duration.ofMinutes(5));
+        mvc.perform(get("/api/risk/history").header("Authorization", "Bearer " + token))
+                .andExpect(status().isOk());
+    }
+
+    @Test
+    void analystTokenCannotSubmitChecks() throws Exception {
+        String token = TestTokens.token(jwtEncoder, "analyst", "ANALYST", Duration.ofMinutes(5));
+        mvc.perform(post("/api/risk/check")
+                        .header("Authorization", "Bearer " + token)
+                        .contentType("application/json")
+                        .content("{\"accountId\":\"t1\",\"amount\":5000,\"newDevice\":false,\"newRecipient\":false,\"hour\":14}"))
+                .andExpect(status().isForbidden());
+    }
+
+    @Test
+    void expiredTokenIsRejected() throws Exception {
+        String token = TestTokens.token(jwtEncoder, "analyst", "ANALYST", Duration.ofMinutes(-5));
+        mvc.perform(get("/api/risk/history").header("Authorization", "Bearer " + token))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void garbageTokenIsRejected() throws Exception {
+        mvc.perform(get("/api/risk/history").header("Authorization", "Bearer abc.def.ghi"))
+                .andExpect(status().isUnauthorized());
+    }
+
+    @Test
+    void tokenSignedWithAnotherKeyIsRejected() throws Exception {
+        // Same shape as a real token, but signed by someone who does not know our secret.
+        String forged = "eyJhbGciOiJIUzI1NiJ9.eyJpc3MiOiJzZWN1cmVnYXRlIiwic3ViIjoiYWRtaW4iLCJyb2xlcyI6WyJBRE1JTiJdfQ.AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA";
+        mvc.perform(get("/api/risk/history").header("Authorization", "Bearer " + forged))
+                .andExpect(status().isUnauthorized());
     }
 }

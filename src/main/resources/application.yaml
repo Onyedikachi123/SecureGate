@@ -69,4 +69,6 @@ securegate:
     max-checks: 5
   rate-limit:
     per-minute: 60
-
+  jwt:
+    secret: ${JWT_SECRET:dev-only-secret-change-me-before-deploying-1234}
+    expiry: 15m
