@@ -1,14 +1,12 @@
 spring:
   application:
     name: securegate
-
   ai:
     ollama:
       base-url: http://localhost:11434
       chat:
         model: llama3.2
         temperature: 0.0
-
   http:
     clients:
       connect-timeout: 3s
@@ -33,9 +31,14 @@ spring:
       port: 6379
 
   kafka:
-    bootstrap-servers: localhost:9092
+    bootstrap-servers: ${KAFKA_BOOTSTRAP_SERVERS:localhost:9092}
+    producer:
+      properties:
+        max.block.ms: 2000
+        delivery.timeout.ms: 5000
+        request.timeout.ms: 2000
     consumer:
-      group-id: securegate
+      group-id: securegate-alerts
       auto-offset-reset: earliest
 
 server:

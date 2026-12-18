@@ -9,6 +9,8 @@ import static org.mockito.Mockito.*;
 import java.math.BigDecimal;
 import java.time.Duration;
 
+import com.javapratice.securegate.risk.RiskService;
+import com.javapratice.securegate.risk.VelocityTracker;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.jdbc.core.simple.JdbcClient;

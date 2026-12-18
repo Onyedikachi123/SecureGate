@@ -1,4 +1,4 @@
-package com.javapratice.securegate;
+package com.javapratice.securegate.security;
 
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.context.annotation.Bean;

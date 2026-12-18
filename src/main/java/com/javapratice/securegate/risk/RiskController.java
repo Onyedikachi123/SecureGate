@@ -1,4 +1,4 @@
-package com.javapratice.securegate;
+package com.javapratice.securegate.risk;
 
 import jakarta.validation.Valid;
 import org.springframework.security.core.Authentication;

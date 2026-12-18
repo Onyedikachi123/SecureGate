@@ -6,6 +6,11 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 
 import java.util.Base64;
+
+import com.javapratice.securegate.risk.RiskController;
+import com.javapratice.securegate.risk.RiskService;
+import com.javapratice.securegate.security.RateLimiter;
+import com.javapratice.securegate.security.SecurityConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;

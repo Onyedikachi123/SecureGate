@@ -1,4 +1,4 @@
-package com.javapratice.securegate;
+package com.javapratice.securegate.risk;
 
 import java.time.Duration;
 
