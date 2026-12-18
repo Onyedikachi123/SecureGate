@@ -1,4 +1,4 @@
-package com.javapratice.securegate;
+package com.javapratice.securegate.security;
 
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertTrue;

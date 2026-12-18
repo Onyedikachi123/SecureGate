@@ -1,16 +1,14 @@
-package com.javapratice.securegate;
+package com.javapratice.securegate.security;
 
+import static org.mockito.ArgumentMatchers.anyString;
+import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
-
 
 import java.util.Base64;
 
-import com.javapratice.securegate.risk.RiskController;
-import com.javapratice.securegate.risk.RiskService;
-import com.javapratice.securegate.security.RateLimiter;
-import com.javapratice.securegate.security.SecurityConfig;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.webmvc.test.autoconfigure.WebMvcTest;
@@ -18,9 +16,9 @@ import org.springframework.context.annotation.Import;
 import org.springframework.http.MediaType;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
-import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.when;
-import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.header;
+
+import com.javapratice.securegate.risk.RiskController;
+import com.javapratice.securegate.risk.RiskService;
 
 @WebMvcTest(value = RiskController.class, properties = {
         "securegate.users.service-password=service-pw",
@@ -41,7 +39,7 @@ class SecurityTest {
     private RiskService riskService;
 
     @MockitoBean
-    private RateLimiter rateLimiter;   // fake: says "not limited" unless a test says otherwise
+    private RateLimiter rateLimiter;   // fake: says "not limited" unless a test says otherwise unless a test says otherwise
 
     private String basic(String user, String password) {
         return "Basic " + Base64.getEncoder().encodeToString((user + ":" + password).getBytes());

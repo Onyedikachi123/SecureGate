@@ -1,21 +1,29 @@
-package com.javapratice.securegate;
+package com.javapratice.securegate.risk;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
 import static org.junit.jupiter.api.Assertions.assertFalse;
 import static org.junit.jupiter.api.Assertions.assertNull;
+import static org.mockito.ArgumentMatchers.any;
 import static org.mockito.ArgumentMatchers.anyString;
-import static org.mockito.Mockito.*;
+import static org.mockito.Mockito.RETURNS_DEEP_STUBS;
+import static org.mockito.Mockito.mock;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
 
 import java.math.BigDecimal;
 import java.time.Duration;
 
-import com.javapratice.securegate.risk.RiskService;
-import com.javapratice.securegate.risk.VelocityTracker;
 import org.junit.jupiter.api.Test;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.jdbc.core.simple.JdbcClient;
 
-class RiskServiceTest {
+import com.javapratice.securegate.events.DecisionEvent;
+import com.javapratice.securegate.events.DecisionPublisher;
+
+public class RiskServiceTest {
+
+    // A fake publisher, so no test needs Kafka
+    private final DecisionPublisher publisher = mock(DecisionPublisher.class);
 
     // A RiskService with a fake AI and a fake database
     private RiskService serviceWhereAiSays(String reply) {
@@ -56,7 +64,7 @@ class RiskServiceTest {
         when(velocity.tooFast(anyString())).thenReturn(tooFast);
 
         return new RiskService(builder, mock(JdbcClient.class, RETURNS_DEEP_STUBS),
-                velocity, timeout);
+                velocity, publisher, timeout);
     }
 
     private RiskService.Request calmPayment() {
@@ -105,5 +113,11 @@ class RiskServiceTest {
         var result = serviceWhereAiSays("APPROVE", true).check(calmPayment(), "tester");
         assertEquals(RiskService.Decision.APPROVE, result.ruleDecision());
         assertEquals(RiskService.Decision.APPROVE, result.decision());
+    }
+
+    @Test
+    void everyCheckPublishesOneDecisionEvent() {
+        serviceWhereAiSays("APPROVE").check(calmPayment(), "tester");
+        verify(publisher).publish(any(DecisionEvent.class));
     }
 }

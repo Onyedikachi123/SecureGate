@@ -2,6 +2,7 @@ package com.javapratice.securegate.risk;
 
 import java.math.BigDecimal;
 import java.time.Duration;
+import java.time.Instant;
 import java.util.List;
 import java.util.Locale;
 import java.util.concurrent.CompletableFuture;
@@ -11,6 +12,9 @@ import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Service;
+
+import com.javapratice.securegate.events.DecisionEvent;
+import com.javapratice.securegate.events.DecisionPublisher;
 
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -46,15 +50,18 @@ public class RiskService {
     private final ChatClient chatClient;
     private final JdbcClient jdbc;
     private final VelocityTracker velocity;
+    private final DecisionPublisher publisher;
     private final Duration aiTimeout;
 
     public RiskService(ChatClient.Builder builder,
                        JdbcClient jdbc,
                        VelocityTracker velocity,
+                       DecisionPublisher publisher,
                        @Value("${securegate.ai.timeout:20s}") Duration aiTimeout) {
         this.chatClient = builder.build();
         this.jdbc = jdbc;
         this.velocity = velocity;
+        this.publisher = publisher;
         this.aiTimeout = aiTimeout;
     }
 
@@ -87,6 +94,11 @@ public class RiskService {
                 .param("ai", ai == null ? null : ai.name(), java.sql.Types.VARCHAR)
                 .param("checkedBy", checkedBy)
                 .update();
+
+        // After the row is saved, tell the rest of the system. Never fails the check.
+        publisher.publish(new DecisionEvent(
+                request.accountId(), request.amount(), result.name(), rule.name(),
+                ai == null ? null : ai.name(), checkedBy, Instant.now().toString()));
 
         return new Result(result, rule, ai, answered);
     }
